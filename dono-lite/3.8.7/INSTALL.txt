@@ -1,0 +1,15 @@
+Dono 3.8.7 · Android 9+
+Trong Dono nhẹ từ 3.8.7, chọn Cài đặt → Cập nhật Dono → Kiểm tra cập nhật.
+Khi có phiên bản mới, Dono tự ghép các phần sau khi bạn chọn Cập nhật ngay.
+Chỉ xác nhận cài đặt sau khi Dono kiểm tra xong. Không gỡ bản cũ.
+
+Nếu cần ghép thủ công trên Linux hoặc macOS, tải đủ các phần của một tệp
+và chạy một trong các lệnh sau trong thư mục chứa chúng.
+
+cat Dono-3.8.7-arm64.apk.0? > Dono-3.8.7-arm64.apk
+cat Dono-3.8.7-universal.apk.0? > Dono-3.8.7-universal.apk
+cat Dono-3.8.7-Source.zip.0? > Dono-3.8.7-Source.zip
+
+So sánh SHA-256 của tệp đã ghép với SHA256.txt.
+APK cần đủ 4 phần từ .00 đến .03. Mã nguồn GPLv3 cần 6 phần từ .00 đến .05.
+Giấy phép và thông báo thành phần bên thứ ba có trong gói mã nguồn.
