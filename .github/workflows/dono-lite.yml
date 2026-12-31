@@ -1,5 +1,8 @@
 name: Dono Lite • signed Android updates
 on:
+  push:
+    branches: [main]
+    paths: [dono-lite/publish.json]
   release:
     types: [published]
   workflow_dispatch:
@@ -15,12 +18,21 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.repository == 'nhatdduy11-png/NGUYEN-NHAT-DUY' && (startsWith(github.event.release.tag_name, 'dono-lite-') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: github.repository == 'nhatdduy11-png/NGUYEN-NHAT-DUY' && (github.event_name == 'push' || startsWith(github.event.release.tag_name, 'dono-lite-') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      - name: Select signed build for uploads from main
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' -fsSL --retry 5 --retry-all-errors --max-time 45 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/dono-lite/publish.json" -o latest.json
+          ver=$(jq -er .data latest.json | base64 -d | jq -er .version)
+          [[ "$ver" =~ ^3\.[0-9]{1,3}\.[0-9]{1,3}$ ]]
+          echo "TAG=dono-lite-$ver" >> "$GITHUB_ENV"
       - name: Verify signature, version and publicly available files
         shell: bash
         run: |
@@ -29,7 +41,12 @@ jobs:
           ver=${TAG#dono-lite-}
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           get() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 --retry-all-errors --max-time 120 "$url/$1" -o "$1"; }
-          get latest.json
+          if [[ -f latest.json ]]; then
+            origin="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/dono-lite/$ver"
+            get() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 5 --retry-all-errors --max-time 120 "$origin/$1" -o "$1"; }
+          else
+            get latest.json
+          fi
           jq -er .data latest.json | base64 -d > feed
           jq -er .signature latest.json | base64 -d > signature
           cat > key.pem <<'KEY'
@@ -57,6 +74,32 @@ jobs:
           done
           get "Dono-$ver-Source.zip"
           unzip -tqq "Dono-$ver-Source.zip"
+      - name: Publish complete verified files from main
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver=${TAG#dono-lite-}
+          export GH_REPO="$GITHUB_REPOSITORY"
+          files=("Dono-$ver-arm64.apk" "Dono-$ver-universal.apk" "Dono-$ver-Source.zip" filters.txt latest.json)
+          sha256sum "${files[@]}" > SHA256.txt
+          jq -r .notes feed > notes
+          if ! gh release view "$TAG" --json isDraft > status; then
+            gh release create "$TAG" --draft --latest=false --target "$GITHUB_SHA" --title "Dono Lite $ver" --notes-file notes
+            gh release view "$TAG" --json isDraft > status
+          fi
+          if jq -e .isDraft status; then
+            gh release upload "$TAG" "${files[@]}" SHA256.txt --clobber
+            gh release edit "$TAG" --target "$GITHUB_SHA" --latest=false --draft=false
+          fi
+          mkdir check
+          cd check
+          for name in "${files[@]}"; do
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 5 --retry-all-errors --max-time 120 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name" -o "$name"
+          done
+          sha256sum -c ../SHA256.txt
       - name: Advance only the Dono feed on main
         shell: bash
         env:
